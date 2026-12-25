@@ -88,6 +88,7 @@ html.lokal main{padding:10px 14px!important}
 #screen.c{gap:.8rem}
 body.open .djk,body.open #tvnext{display:none}
 @media(max-height:600px){#screen.c h1{font-size:3.2rem!important}}
+a.spot{display:grid;place-items:center;min-height:56px;border-radius:14px;background:var(--ink);color:var(--dark);font-weight:900;font-size:19px;text-decoration:none}
 </style></head><body>
 <main id="app"></main>
 <div id="tvroot" style="display:contents"></div>
@@ -2697,7 +2698,7 @@ function Motor(onChange){
   E.call=(what,q,p,local)=>{
     const err=error=>({error}),isHost=p&&p===host();
     if(what==='join'){
-      const leder=!!(local&&q.leder),name=leder?'Spelledare':cut(q.name,14);if(!name)return err('Skriv ett namn.');
+      const leder=!!q.leder,name=leder?(local?'Spelledare':'Musikansvarig'):cut(q.name,14);if(!name)return err('Skriv ett namn.');
       if(!p){if(E.players.length>=12)return err('Spelet är fullt (12 spelare).');p={id:rnd(),key:rnd(),score:0,guess:0,points:0,answered:false};E.players.push(p)}
       else if(E.phase==='playing')return err('Vänta tills rundan är klar.');
       Object.assign(p,{name,avatar:cut(q.avatar,4),level:q.level==='junior'?'junior':'proffs',last:now(),local:!!local,leder});change();return{key:p.key};
@@ -2707,7 +2708,8 @@ function Motor(onChange){
       if(!p||p.leder||E.phase!=='playing'||p.answered||q.round!==E.round||!(y>=1900&&y<=2100))return err('För sent, rundan är slut.');
       p.guess=y;p.answered=true;p.at=now();change();allIn();return{};
     }
-    if(!isHost)return err('Bara värden kan styra spelet.');
+    // Den som sköter musiken får starta klockan, hoppa över och gå vidare
+    if(!isHost&&!(p&&p.leder&&what==='control'&&['spela','skip','next'].includes(q.do)))return err('Bara värden kan styra spelet.');
     if(what==='songs')return{own,count:LATAR.length,bad:Object.keys(bad).length};
     if(what==='retry'){bad={};store('hkBad',bad);change();return{}}
     if(what==='delete'){own=own.filter(s=>s.id!==q.id);store('hkOwn',own);change();return{}}
@@ -2754,7 +2756,7 @@ function joinView(){
   app.innerHTML=`<h1>Hitkväll</h1><p class="soft">Se videon på TV:n, gissa året på mobilen.</p>
   <label for="name">Vad heter du?</label><input id="name" maxlength="14" autocomplete="off" value="${esc(me.name)}">
   <label>Välj figur</label><div class="avs">${AV.map(a=>`<button data-a="${a}" class="${a===me.avatar?'on':''}">${a}</button>`).join('')}</div>
-  <label>Hur vill du gissa?</label><div class="two"><button data-l="proffs">Årtal<small>Så nära som möjligt</small></button><button data-l="junior">Årtionde<small>Enklare, för barnen</small></button></div>
+  <label>Hur vill du gissa?</label><div class="two"><button data-l="proffs">Årtal<small>Så nära som möjligt</small></button><button data-l="junior">Årtionde<small>Enklare, för barnen</small></button>${LOKAL?'':'<button data-l="dj" style="grid-column:1/-1">Jag sköter musiken<small>Gissar inte, sätter på låtarna i Spotify eller en annan app</small></button>'}</div>
   <div class="err" id="err" role="alert"></div><p></p><button class="go" id="join">Gå med</button>`;
   if(LOKAL){
     app.insertAdjacentHTML('afterbegin',`<h2>Vill du spela med?</h2><div class="two" style="margin:10px 0"><button data-s="1">Ja<small>Din gissning är dold på TV:n</small></button><button data-s="0">Nej<small>Jag styr bara spelet</small></button></div>`);
@@ -2762,43 +2764,48 @@ function joinView(){
       let e=app.querySelector('.two').nextElementSibling;for(;e&&e.id!=='err';e=e.nextElementSibling)e.hidden=!!me.leder;$('join').textContent=me.leder?'Fortsätt':'Gå med'};
     app.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{me.leder=b.dataset.s==='0';rita()});rita();
   }
+  if(LOKAL&&me.level==='dj')me.level='proffs';
   const lv=()=>app.querySelectorAll('[data-l]').forEach(b=>b.classList.toggle('on',b.dataset.l===me.level));lv();
   app.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{me.avatar=b.dataset.a;app.querySelectorAll('[data-a]').forEach(x=>x.classList.toggle('on',x===b))});
   app.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{me.level=b.dataset.l;lv()});
   $('join').onclick=async()=>{
-    me.name=$('name').value;const r=await post('join',{key,...me});
+    me.name=$('name').value;const r=await post('join',LOKAL?{key,...me}:{key,...me,leder:me.level==='dj'});
     if(r.error){$('err').textContent=r.error;return}
     key=r.key;store(KEYNAME,key);store('hkMe',me);view='';hallVaken();
   };
 }
 // Tar emot läget från värden
 function onState(s){if(!key)return;S=s;due=performance.now()+s.left;if(view!=='join')draw()}
-async function ctl(d,x={}){const r=await post('control',{key,do:d,...x});err=r.error||'';const e=$('err');if(e)e.textContent=err}
+async function ctl(d,x={}){let r=await post('control',{key,do:d,...x});
+  // Tillbaka från Spotify kan det ta en stund innan kontakten är uppe igen
+  for(let i=0;d==='spela'&&r.error&&r.error.startsWith('Ingen kontakt')&&i<10;i++){if($('spela'))$('spela').textContent='Ansluter igen …';await new Promise(f=>setTimeout(f,700));r=await post('control',{key,do:d,...x})}
+  if($('spela'))$('spela').textContent='Låten spelar, starta klockan';
+  err=r.error||'';const e=$('err');if(e)e.textContent=err}
 const mine=()=>S.players.find(p=>p.id===S.you)||{};
 function draw(){
-  const m=mine(),host=m.host,p=S.phase;
+  const m=mine(),host=m.host,styr=host||m.leder,p=S.phase;
   // Bygg bara om sidan när något verkligen ändrats, så att skalan inte hoppar medan man gissar
-  const v=[p,S.round,m.answered,host,p==='lobby'||p==='final'||p==='reveal'?JSON.stringify([S.players,S.settings,S.packs]):'',S.message].join('|');
+  const v=[p,S.round,m.answered,host,p==='lobby'||p==='final'||p==='reveal'?JSON.stringify([S.players,S.settings,S.packs]):'',S.message,S.visa?S.visa.title:''].join('|');
   if(v===view||ownOpen)return;view=v;const y=scrollY;
   if(p==='lobby'||p==='final')lobby(m,host,p);
   else if(p==='playing'&&!m.answered&&!m.leder)LOKAL?hemlig(m):guess(m);
   else if(p==='reveal')result(m,host);
-  else if(p==='loading'&&S.visa&&host)app.innerHTML=`<div class="mid"><p class="soft">Sätt på låten i er musikapp</p><h2>${esc(S.visa.title)}</h2><p style="margin:0">${esc(S.visa.artist)}</p></div><button class="go" id="spela">Låten spelar, starta klockan</button><p></p><button id="kop">Kopiera låtens namn</button><p></p><button id="skip">Hoppa över låten</button>`;
-  else if(p==='loading'&&S.visa)app.innerHTML=`<div class="mid"><h2>Låt ${S.round} av ${S.rounds}</h2><p class="soft">Värden sätter på låten. Gör dig redo!</p></div>`;
-  else app.innerHTML=`<div class="mid"><div class="big" style="font-size:72px">${esc(m.avatar)}</div><h2>${m.leder?(p==='playing'?S.players.length&&'Låten spelas':p==='countdown'?'Låt '+S.round+' av '+S.rounds:'Videon laddar'):p==='playing'?(LOKAL?'Inlåst!':'Inlåst: '+esc(guessText(m))):p==='countdown'?'Låt '+S.round+' av '+S.rounds:'Videon laddar'}</h2><p class="soft">${esc(S.message)||(p==='playing'?(m.leder?'Du är spelledare.':'Nu väntar vi på de andra.'):'Titta på TV:n!')}</p></div>${host&&p!=='countdown'?'<button id="skip">Hoppa över låten</button>':''}`;
+  else if(p==='loading'&&S.visa&&styr)app.innerHTML=`<div class="mid"><p class="soft">Sätt på låten i er musikapp</p><h2>${esc(S.visa.title)}</h2><p style="margin:0">${esc(S.visa.artist)}</p></div><a class="spot" target="_blank" rel="noopener" href="https://open.spotify.com/search/${encodeURIComponent(S.visa.artist.replace(/[()&]/g,' ')+' '+S.visa.title).replace(/%20(%20)+/g,'%20')}">Öppna i Spotify</a><p></p><div class="err" id="err" role="alert"></div><button class="go" id="spela">Låten spelar, starta klockan</button><p></p><button id="kop">Kopiera låtens namn</button><p></p><button id="skip">Hoppa över låten</button>`;
+  else if(p==='loading'&&S.visa)app.innerHTML=`<div class="mid"><h2>Låt ${S.round} av ${S.rounds}</h2><p class="soft">Snart spelas låten. Gör dig redo!</p></div>`;
+  else app.innerHTML=`<div class="mid"><div class="big" style="font-size:72px">${esc(m.avatar)}</div><h2>${m.leder?(p==='playing'?S.players.length&&'Låten spelas':p==='countdown'?'Låt '+S.round+' av '+S.rounds:'Videon laddar'):p==='playing'?(LOKAL?'Inlåst!':'Inlåst: '+esc(guessText(m))):p==='countdown'?'Låt '+S.round+' av '+S.rounds:'Videon laddar'}</h2><p class="soft">${esc(S.message)||(p==='playing'?(m.leder?(LOKAL?'Du är spelledare.':'Du sköter musiken.'):'Nu väntar vi på de andra.'):'Titta på TV:n!')}</p></div>${styr&&p!=='countdown'?'<button id="skip">Hoppa över låten</button>':''}`;
   if($('skip'))$('skip').onclick=()=>ctl('skip');
   if($('spela')){$('spela').onclick=()=>ctl('spela');$('kop').onclick=()=>kopiera(S.visa,$('kop'))}
   if(p==='lobby'||p==='final')scrollTo(0,y);else scrollTo(0,0);
 }
 function lobby(m,host,p){
   const rank=[...S.players].sort((a,b)=>b.score-a.score),st=S.settings;
-  app.innerHTML=`<h1>${p==='final'?'Slutresultat':(m.leder?'Spelledare':'Hej '+esc(m.name)+'!')}</h1>
+  app.innerHTML=`<h1>${p==='final'?'Slutresultat':(m.leder?(LOKAL?'Spelledare':'Du sköter musiken'):'Hej '+esc(m.name)+'!')}</h1>
   <p class="soft">${S.message?esc(S.message):host?'Du är värd och styr spelet härifrån.':'Värden startar spelet.'}</p>
   <div>${(p==='final'?rank:S.players).filter(q=>!q.leder).map(q=>`<div class="row">${p==='final'?`<b style="flex:none;width:1.6em">${plats(q)}.</b>`:''}<span style="font-size:26px">${esc(q.avatar)}</span><b>${esc(q.name)}${q.host?' <span class="soft">värd</span>':''}${q.online?'':' <span class="soft">borta</span>'}</b>${p==='final'?q.score+' p':q.bot?'':`<span class="soft">${q.level==='junior'?'årtionde':'årtal'}</span>`}${host&&q.id!==m.id?`<button data-k="${esc(q.id)}" aria-label="Ta bort ${esc(q.name)}">✕</button>`:''}</div>`).join('')}</div>
   ${host?`${S.players.filter(q=>q.bot).length<2?'<p><button id="bot">Lägg till en bot</button></p>':''}
   <label>Välj ett eller flera låtpaket</label><div class="packs">${S.packs.map(k=>`<button data-p="${k.id}" aria-pressed="${st.packs.includes(k.id)}" class="${st.packs.includes(k.id)?'on':''}" ${k.count?'':'disabled'}>${esc(k.name)}<small>${k.count}</small></button>`).join('')}</div>
   <label>Musik från</label><div class="seg"><button data-m="youtube" class="${st.musik!=='egen'?'on':''}">YouTube</button><button data-m="egen" class="${st.musik==='egen'?'on':''}">Egen app</button></div>
-  ${st.musik==='egen'?'<p class="soft" style="margin:8px 0 0">Ni sätter själva på varje låt, till exempel i Spotify på en högtalare eller en annan telefon. Ingen video och ingen YouTube-reklam.</p>':''}
+  ${st.musik==='egen'?'<p class="soft" style="margin:8px 0 0">Ni sätter själva på varje låt, till exempel i Spotify. Låt någon annan gå med och välja Jag sköter musiken. Ingen video och ingen YouTube-reklam.</p>':''}
   <label>Antal låtar</label><div class="seg">${[5,10,15,20].map(n=>`<button data-r="${n}" class="${st.rounds===n?'on':''}">${n}</button>`).join('')}</div>
   <label>Sekunder per låt</label><div class="seg">${[20,30,45,60].map(n=>`<button data-c="${n}" class="${st.clip===n?'on':''}">${n}</button>`).join('')}</div>
   <p class="soft">${S.songs} låtar att välja bland.</p>
@@ -2853,8 +2860,8 @@ function hemlig(m){
   $('lock').onclick=()=>{if(t.length===4&&+t>=1900&&+t<=S.maxYear)lock(+t);else{t='';visa();$('err').textContent='Skriv ett år med fyra siffror.'}};
 }
 function result(m,host){
-  if(m.leder){app.innerHTML=`<div class="mid"><div class="year big" style="color:var(--mint)">${S.song.year}</div><h2>${esc(S.song.title)}</h2></div><button class="go" id="next">${S.round>=S.rounds?'Visa slutresultat':'Nästa låt'}</button><p></p><button id="quit">Avsluta spelet</button>`;
-    $('next').onclick=()=>ctl('next');$('quit').onclick=()=>ctl('lobby');return}
+  if(m.leder){app.innerHTML=`<div class="mid"><div class="year big" style="color:var(--mint)">${S.song.year}</div><h2>${esc(S.song.title)}</h2></div><button class="go" id="next">${S.round>=S.rounds?'Visa slutresultat':'Nästa låt'}</button><p></p>${host?'<button id="quit">Avsluta spelet</button>':''}`;
+    $('next').onclick=()=>ctl('next');if(host)$('quit').onclick=()=>ctl('lobby');return}
   const d=Math.abs(m.guess-S.song.year);
   const t=!m.answered?'Du hann inte gissa':m.level==='junior'?(Math.floor(m.guess/10)===Math.floor(S.song.year/10)?'Rätt årtionde!':'Fel årtionde'):d===0?'Mitt i prick!':d+' år fel';
   app.innerHTML=`<div class="mid"><div class="year big" style="color:var(--mint)">${S.song.year}</div><h2>${esc(S.song.title)}</h2><p class="soft" style="margin:0">${esc(S.song.artist)}</p>
