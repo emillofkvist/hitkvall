@@ -2569,7 +2569,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&vaken)hal
 // ===== NÄTET – telefonerna pratar via öppna förmedlingsservrar (MQTT) =====
 // Det fungerar på alla nät, till skillnad från direktkontakt mellan telefonerna.
 // Meddelandena låses med en nyckel som räknas fram ur spelkoden.
-const SERVRAR=window.TESTSERVRAR||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt'];
+const SERVRAR=window.TESTSERVRAR||['wss://mqtt.eclipseprojects.io:443/mqtt','wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt'];
 const T8=new TextEncoder(),F8=new TextDecoder();
 async function rumFor(kod){
   const h=s=>crypto.subtle.digest('SHA-256',T8.encode(s+kod));
