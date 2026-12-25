@@ -79,6 +79,7 @@ html.host body{background:var(--bg);padding-left:env(safe-area-inset-left);paddi
 html.host.kam-v body{padding-right:0}html.host.kam-h body{padding-left:0}
 html:not(.host) main{padding-top:max(22px,env(safe-area-inset-top))}
 @media(max-height:480px){html:not(.host) main{padding-top:10px;padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right))}}
+html.lokal main{padding:10px 14px!important}
 </style></head><body>
 <main id="app"></main>
 <div id="tvroot" style="display:contents"></div>
@@ -2724,6 +2725,7 @@ function Motor(onChange){
 
 // ===== SPELARENS SKÄRM (mobilen på högkant, eller panelen bredvid videon hos värden) =====
 const LOKAL=new URLSearchParams(location.search).has('lokal');
+if(LOKAL)document.documentElement.classList.add('lokal');
 const KOD=LOKAL?'lokal':location.hash.slice(1).toUpperCase().replace(/[^A-Z]/g,'').slice(0,5);
 const KEYNAME='hkKey-'+KOD;
 
