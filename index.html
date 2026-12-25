@@ -73,6 +73,7 @@ html:not(.host) #tvroot,html.host #app{display:none}
 .code{letter-spacing:.12em;color:var(--mint)}
 @media(max-height:600px){.lob{grid-template-columns:auto minmax(0,1fr);gap:2rem!important}.lob p{margin:.6rem 0!important;font-size:1.35rem!important}.who{margin:1rem 0!important;gap:.5rem!important}.who div{font-size:1.4rem!important;padding:.3rem 1rem!important}.lob h1{font-size:4rem!important}#screen{padding:1.2rem 4rem 1.2rem 2rem!important}.qr{width:min(22rem,70vh)!important;height:min(22rem,70vh)!important}.open .qr{width:17rem!important;height:17rem!important;padding:1rem!important}.rev{gap:1.5rem!important}.rev .y{font-size:7rem!important}.rev h2{font-size:2.2rem!important}.rev h1{font-size:3.4rem!important}.sc{font-size:1.5rem!important;gap:.3rem .8rem!important}#strip{gap:1rem!important}#strip h2{white-space:nowrap;font-size:1.7rem!important}}
 #hint{position:absolute!important}
+.who{align-items:flex-start;align-content:flex-start}
 </style></head><body>
 <main id="app"></main>
 <div id="tvroot" style="display:contents"></div>
@@ -2443,7 +2444,6 @@ const LATAR=[
 {"id": "pRpeEdMmmQ0", "artist": "Shakira", "title": "Waka Waka", "year": 2010, "tags": ["tjejer", "barn"], "start": 45},
 {"id": "QGJuMBdaqIw", "artist": "Katy Perry", "title": "Firework", "year": 2010, "tags": ["tjejer", "nyar"], "start": 45},
 {"id": "kffacxfA7G4", "artist": "Justin Bieber", "title": "Baby", "year": 2010, "tags": [], "start": 45},
-{"id": "CcNo07Xp8aQ", "artist": "Robyn", "title": "Dancing On My Own", "year": 2010, "tags": ["svenskt", "tjejer", "dans"], "start": 45},
 {"id": "rYEDA3JcQqw", "artist": "Adele", "title": "Rolling in the Deep", "year": 2010, "tags": ["brittiskt", "tjejer"], "start": 45},
 {"id": "hLQl3WQQoQ0", "artist": "Adele", "title": "Someone Like You", "year": 2011, "tags": ["brittiskt", "tjejer"], "start": 45},
 {"id": "_ovdm2yX4MA", "artist": "Avicii", "title": "Levels", "year": 2011, "tags": ["svenskt", "dans", "nyar"], "start": 45},
@@ -2495,12 +2495,10 @@ const LATAR=[
 {"id": "yN4Uu0OlmTg", "artist": "John Lennon & Yoko Ono", "title": "Happy Xmas", "year": 1971, "tags": ["jul", "brittiskt"], "start": 45},
 {"id": "j9jbdgZidu8", "artist": "The Pogues", "title": "Fairytale Of New York", "year": 1987, "tags": ["jul"], "start": 45},
 {"id": "nlR0MkrRklg", "artist": "Ariana Grande", "title": "Santa Tell Me", "year": 2014, "tags": ["jul", "tjejer"], "start": 45},
-{"id": "0A8KT365wlA", "artist": "Slade", "title": "Merry Xmas Everybody", "year": 1973, "tags": ["jul", "brittiskt"], "start": 45},
 {"id": "gset79KMmt0", "artist": "Sia", "title": "Snowman", "year": 2017, "tags": ["jul", "tjejer"], "start": 45},
 {"id": "LUjn3RpkcKY", "artist": "Justin Bieber", "title": "Mistletoe", "year": 2011, "tags": ["jul"], "start": 45},
 {"id": "YfF10ow4YEo", "artist": "Kelly Clarkson", "title": "Underneath the Tree", "year": 2013, "tags": ["jul", "tjejer"], "start": 45},
 {"id": "94Ye-3C1FC8", "artist": "Paul McCartney", "title": "Wonderful Christmastime", "year": 1979, "tags": ["jul", "brittiskt"], "start": 45},
-{"id": "1oPJn0fmUB8", "artist": "Elton John", "title": "Step Into Christmas", "year": 1973, "tags": ["jul", "brittiskt"], "start": 45},
 {"id": "3Uo0JAUWijM", "artist": "ABBA", "title": "Happy New Year", "year": 1980, "tags": ["svenskt", "nyar", "tjejer"], "start": 45},
 {"id": "fPO76Jlnz6c", "artist": "Coolio", "title": "Gangsta's Paradise", "year": 1995, "tags": ["hiphop"], "start": 45},
 {"id": "otCpCn0l4Wo", "artist": "MC Hammer", "title": "U Can't Touch This", "year": 1990, "tags": ["hiphop", "nyar"], "start": 45},
@@ -2558,7 +2556,6 @@ const LATAR=[
 {"id": "AMT698ArSfQ", "artist": "Las Ketchup", "title": "The Ketchup Song", "year": 2002, "tags": ["onehit", "barn"], "start": 45},
 {"id": "Fpu5a0Bl8eY", "artist": "Nena", "title": "99 Luftballons", "year": 1983, "tags": ["onehit"], "start": 45},
 {"id": "YnopHCL1Jk8", "artist": "O-Zone", "title": "Dragostea Din Tei", "year": 2003, "tags": ["onehit", "dans"], "start": 45},
-{"id": "39YUXIKrOFk", "artist": "Right Said Fred", "title": "I'm Too Sexy", "year": 1991, "tags": ["onehit", "brittiskt"], "start": 45},
 {"id": "2H5uWRjFsGc", "artist": "Chumbawamba", "title": "Tubthumping", "year": 1997, "tags": ["onehit", "brittiskt"], "start": 45},
 {"id": "tbNlMtqrYS0", "artist": "The Proclaimers", "title": "I'm Gonna Be", "year": 1988, "tags": ["onehit", "brittiskt"], "start": 45},
 {"id": "Hy8kmNEo1i8", "artist": "Scatman John", "title": "Scatman", "year": 1994, "tags": ["onehit", "dans"], "start": 45}
