@@ -84,6 +84,10 @@ html.lokal main{padding:10px 14px!important}
 .sc{grid-template-columns:auto auto minmax(0,1fr) auto auto!important}.sc.many{line-height:1.1}.sc.many>*{padding:0}.sc.many .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .knapp{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.knapp button{min-height:clamp(44px,14vh,64px);padding:4px;font-size:20px}
 .hem button{-webkit-tap-highlight-color:transparent;transition:none}.hem button:active{transform:none}.hem button:focus,.hem button:focus-visible{outline:0}
+.djk{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}.djk .go{width:auto;font-size:17px;min-height:50px}
+#screen.c{gap:.8rem}
+body.open .djk,body.open #tvnext{display:none}
+@media(max-height:600px){#screen.c h1{font-size:3.2rem!important}}
 </style></head><body>
 <main id="app"></main>
 <div id="tvroot" style="display:contents"></div>
@@ -2570,6 +2574,7 @@ function store(k,v){try{localStorage[k]=JSON.stringify(v);return true}catch(e){r
 const guessText=p=>p.level==='junior'?p.guess+'-tal':p.guess;
 let vaken=null;async function hallVaken(){try{vaken=await navigator.wakeLock.request('screen')}catch(e){}} // så att skärmen inte släcks
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&vaken)hallVaken()});
+async function kopiera(l,b){const t=b.textContent;try{await navigator.clipboard.writeText(l.artist+' '+l.title);b.textContent='Kopierat!'}catch(e){b.textContent='Gick inte att kopiera'}setTimeout(()=>b.textContent=t,1500)}
 // ===== NÄTET – telefonerna pratar via öppna förmedlingsservrar (MQTT) =====
 // Det fungerar på alla nät, till skillnad från direktkontakt mellan telefonerna.
 // Meddelandena låses med en nyckel som räknas fram ur spelkoden.
@@ -2614,13 +2619,14 @@ const PACKS=[['alla','Blandat'],['jul','Jul'],['nyar','Nyårsfest'],['barn','Bar
 function Motor(onChange){
   const now=()=>Date.now(),rnd=()=>Math.random().toString(36).slice(2,12)+Math.random().toString(36).slice(2,8);
   const cut=(s,n)=>[...String(s||'').trim()].slice(0,n).join('');
-  const E={players:[],set:{rounds:10,clip:30,packs:['alla']},phase:'lobby',round:0,cur:null,message:'',due:0,total:0};
+  const E={players:[],set:{rounds:10,clip:30,packs:['alla'],musik:'youtube'},phase:'lobby',round:0,cur:null,message:'',due:0,total:0};
   let deck=[],timer=0,fel=0,played=new Set(),bots=[],bad=Object.fromEntries(Object.entries(load('hkBad',{})).filter(e=>Date.now()-e[1]<864e5)),own=load('hkOwn',[]);
   const songs=()=>LATAR.concat(own);
   const maxYear=()=>new Date().getFullYear();
   // Kom ihåg spelarna om sidan råkar laddas om
   const mem=(()=>{try{return JSON.parse(sessionStorage.hkRoom||'{}')}catch(e){return{}}})();
-  E.players=(mem.players||[]).map(p=>({...p,score:0,guess:0,points:0,answered:false,last:0}));if(mem.set)E.set=mem.set;
+  E.players=(mem.players||[]).map(p=>({...p,score:0,guess:0,points:0,answered:false,last:0}));if(mem.set)E.set={musik:'youtube',...mem.set};
+  const egen=()=>E.set.musik==='egen'; // egen musik: ni sätter själva på låten i valfri app
   const saveRoom=()=>{try{sessionStorage.hkRoom=JSON.stringify({set:E.set,players:E.players.map(({id,key,name,avatar,level,bot,local,leder})=>({id,key,name,avatar,level,bot,local,leder}))})}catch(e){}};
   const online=p=>p.bot||p.local||now()-p.last<12000;
   const host=()=>E.players.find(p=>p.local)||E.players.find(p=>!p.bot&&online(p));
@@ -2631,11 +2637,11 @@ function Motor(onChange){
     if(p==='nytt')return s.year>=2010&&!jul;if(p==='guld')return s.year<1980&&!jul;
     return s.tags.includes(p);
   }
-  const pool=ps=>songs().filter(s=>!bad[s.id]&&ps.some(p=>inPack(s,p)));
+  const pool=ps=>songs().filter(s=>(egen()||!bad[s.id])&&ps.some(p=>inPack(s,p)));
   const change=()=>{saveRoom();onChange()};
   function to(phase,ms,then){clearTimeout(timer);bots.forEach(clearTimeout);bots=[];E.phase=phase;E.total=ms;E.due=now()+ms;if(then)timer=setTimeout(then,ms);change()}
   const reset=()=>E.players.forEach(p=>{p.points=p.guess=0;p.answered=false});
-  function draw(){while(deck.length){E.cur=deck.shift();if(!bad[E.cur.id]){played.add(E.cur.id);return true}}E.cur=null;return false}
+  function draw(){while(deck.length){E.cur=deck.shift();if(egen()||!bad[E.cur.id]){played.add(E.cur.id);return true}}E.cur=null;return false}
   function start(){
     if(!E.players.some(p=>!p.leder))return'Vänta tills någon har gått med, eller lägg till en bot.';
     const a=pool(E.set.packs);if(!a.length)return'Det finns inga låtar i de paketen.';
@@ -2643,8 +2649,8 @@ function Motor(onChange){
     deck=[...a.filter(s=>!played.has(s.id)),...a.filter(s=>played.has(s.id))]; // ospelade låtar först
     E.players.forEach(p=>p.score=0);E.round=0;E.message='';next();return'';
   }
-  function next(){if(E.round>=E.set.rounds||!draw()){E.cur=null;to('final',0);return}E.round++;reset();to('countdown',4000,loadSong)}
-  function loadSong(){to('loading',75000,()=>skip('Videon startade inte, vi tar en annan.'))}
+  function next(){if(E.round>=E.set.rounds||!draw()){E.cur=null;to('final',0);return}E.round++;reset();egen()?loadSong():to('countdown',4000,loadSong)}
+  function loadSong(){if(egen())return to('loading',0);to('loading',75000,()=>skip('Videon startade inte, vi tar en annan.'))}
   function skip(why){E.message=why;if(!draw()){to('final',0);return}reset();loadSong()}
   function begin(){fel=0;E.message='';to('playing',E.set.clip*1000,reveal);
     E.players.filter(p=>p.bot).forEach(p=>bots.push(setTimeout(()=>{botGuess(p);change()},(.2+.6*Math.random())*E.total)))}
@@ -2667,7 +2673,9 @@ function Motor(onChange){
       players:E.players.filter(p=>!p.leder||p.id===pid).map(p=>({id:p.id,name:p.name,avatar:p.avatar,level:p.level,score:p.score,bot:p.bot,online:online(p),answered:p.answered,host:p===h,leder:!!p.leder,
         ...(show||p.id===pid?{guess:p.guess}:{}),...(show?{points:p.points}:{})}))};
     if(show)s.song={artist:E.cur.artist,title:E.cur.title,year:E.cur.year};
-    if(!pid&&E.cur&&['countdown','loading','playing','reveal'].includes(E.phase))s.video={id:E.cur.id,start:E.cur.start};
+    s.musik=E.set.musik;
+    if(egen()&&E.cur&&['loading','playing'].includes(E.phase))s.visa={artist:E.cur.artist,title:E.cur.title};
+    if(!egen()&&!pid&&E.cur&&['countdown','loading','playing','reveal'].includes(E.phase))s.video={id:E.cur.id,start:E.cur.start};
     return s;
   };
   E.byKey=k=>k&&E.players.find(p=>p.key===k);
@@ -2717,12 +2725,13 @@ function Motor(onChange){
     const idle=E.phase==='lobby'||E.phase==='final';
     if(q.do==='start'&&idle){const e=start();if(e)return err(e)}
     if(q.do==='next'&&E.phase==='reveal')next();
+    if(q.do==='spela'&&egen()&&E.phase==='loading')begin();
     if(q.do==='skip'&&['loading','playing'].includes(E.phase))skip('Hoppade över låten.');
     if(q.do==='lobby'){E.cur=null;E.message='';to('lobby',0)}
     if(q.do==='kick'){E.players=E.players.filter(x=>x.id!==q.id);change();allIn()}
     if(q.do==='bot'&&idle&&E.players.length<12){const n=['Robban Bot','Botilda'].find(n=>!E.players.some(x=>x.bot&&x.name===n));if(n){E.players.push({id:rnd(),name:n,avatar:'🤖',level:'proffs',bot:true,score:0,guess:0,points:0});change()}}
     if(q.do==='settings'&&idle&&q.settings){const s=q.settings,k=PACKS.map(x=>x[0]).filter(x=>(s.packs||[]).includes(x));
-      E.set={rounds:[5,10,15,20].includes(s.rounds)?s.rounds:E.set.rounds,clip:[20,30,45,60].includes(s.clip)?s.clip:E.set.clip,packs:k.length?k:E.set.packs};change()}
+      E.set={musik:s.musik==='egen'?'egen':'youtube',rounds:[5,10,15,20].includes(s.rounds)?s.rounds:E.set.rounds,clip:[20,30,45,60].includes(s.clip)?s.clip:E.set.clip,packs:k.length?k:E.set.packs};change()}
     return{};
   };
   return E;
@@ -2774,8 +2783,11 @@ function draw(){
   if(p==='lobby'||p==='final')lobby(m,host,p);
   else if(p==='playing'&&!m.answered&&!m.leder)LOKAL?hemlig(m):guess(m);
   else if(p==='reveal')result(m,host);
+  else if(p==='loading'&&S.visa&&host)app.innerHTML=`<div class="mid"><p class="soft">Sätt på låten i er musikapp</p><h2>${esc(S.visa.title)}</h2><p style="margin:0">${esc(S.visa.artist)}</p></div><button class="go" id="spela">Låten spelar, starta klockan</button><p></p><button id="kop">Kopiera låtens namn</button><p></p><button id="skip">Hoppa över låten</button>`;
+  else if(p==='loading'&&S.visa)app.innerHTML=`<div class="mid"><h2>Låt ${S.round} av ${S.rounds}</h2><p class="soft">Värden sätter på låten. Gör dig redo!</p></div>`;
   else app.innerHTML=`<div class="mid"><div class="big" style="font-size:72px">${esc(m.avatar)}</div><h2>${m.leder?(p==='playing'?S.players.length&&'Låten spelas':p==='countdown'?'Låt '+S.round+' av '+S.rounds:'Videon laddar'):p==='playing'?(LOKAL?'Inlåst!':'Inlåst: '+esc(guessText(m))):p==='countdown'?'Låt '+S.round+' av '+S.rounds:'Videon laddar'}</h2><p class="soft">${esc(S.message)||(p==='playing'?(m.leder?'Du är spelledare.':'Nu väntar vi på de andra.'):'Titta på TV:n!')}</p></div>${host&&p!=='countdown'?'<button id="skip">Hoppa över låten</button>':''}`;
   if($('skip'))$('skip').onclick=()=>ctl('skip');
+  if($('spela')){$('spela').onclick=()=>ctl('spela');$('kop').onclick=()=>kopiera(S.visa,$('kop'))}
   if(p==='lobby'||p==='final')scrollTo(0,y);else scrollTo(0,0);
 }
 function lobby(m,host,p){
@@ -2785,6 +2797,8 @@ function lobby(m,host,p){
   <div>${(p==='final'?rank:S.players).filter(q=>!q.leder).map(q=>`<div class="row">${p==='final'?`<b style="flex:none;width:1.6em">${plats(q)}.</b>`:''}<span style="font-size:26px">${esc(q.avatar)}</span><b>${esc(q.name)}${q.host?' <span class="soft">värd</span>':''}${q.online?'':' <span class="soft">borta</span>'}</b>${p==='final'?q.score+' p':q.bot?'':`<span class="soft">${q.level==='junior'?'årtionde':'årtal'}</span>`}${host&&q.id!==m.id?`<button data-k="${esc(q.id)}" aria-label="Ta bort ${esc(q.name)}">✕</button>`:''}</div>`).join('')}</div>
   ${host?`${S.players.filter(q=>q.bot).length<2?'<p><button id="bot">Lägg till en bot</button></p>':''}
   <label>Välj ett eller flera låtpaket</label><div class="packs">${S.packs.map(k=>`<button data-p="${k.id}" aria-pressed="${st.packs.includes(k.id)}" class="${st.packs.includes(k.id)?'on':''}" ${k.count?'':'disabled'}>${esc(k.name)}<small>${k.count}</small></button>`).join('')}</div>
+  <label>Musik från</label><div class="seg"><button data-m="youtube" class="${st.musik!=='egen'?'on':''}">YouTube</button><button data-m="egen" class="${st.musik==='egen'?'on':''}">Egen app</button></div>
+  ${st.musik==='egen'?'<p class="soft" style="margin:8px 0 0">Ni sätter själva på varje låt, till exempel i Spotify på en högtalare eller en annan telefon. Ingen video och ingen YouTube-reklam.</p>':''}
   <label>Antal låtar</label><div class="seg">${[5,10,15,20].map(n=>`<button data-r="${n}" class="${st.rounds===n?'on':''}">${n}</button>`).join('')}</div>
   <label>Sekunder per låt</label><div class="seg">${[20,30,45,60].map(n=>`<button data-c="${n}" class="${st.clip===n?'on':''}">${n}</button>`).join('')}</div>
   <p class="soft">${S.songs} låtar att välja bland.</p>
@@ -2794,6 +2808,7 @@ function lobby(m,host,p){
   if(!host)return;
   const save=x=>ctl('settings',{settings:{...st,...x}});
   app.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>ctl('kick',{id:b.dataset.k}));
+  app.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>save({musik:b.dataset.m}));
   app.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>save({rounds:+b.dataset.r}));
   app.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>save({clip:+b.dataset.c}));
   app.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{
@@ -2926,7 +2941,7 @@ function startaVard(){
   async function oppna(){
     const rum=await rumFor(code),gaster=new Map();
     const koppla=n=>{const min=linor[n]=lina(SERVRAR[n],rum,rum.amne+'/v',{
-      open:()=>hint(''),close:()=>setTimeout(()=>koppla(n),3000),
+      open:()=>hint(''),close:()=>setTimeout(()=>koppla(n),800),
       message:m=>{
         if(!m||typeof m.c!=='string'||!/^[a-z0-9]{4,14}$/.test(m.c))return;
         let c=gaster.get(m.c);if(!c){if(gaster.size>60)return;c={send:o=>{if(c.lina.ok)c.lina.send(rum.amne+'/g/'+m.c,o)}};gaster.set(m.c,c);conns.set(c,null)}
@@ -2940,6 +2955,8 @@ function startaVard(){
         c.send({i:m.i,r});if(m.what==='join')sand();
       }})};
     SERVRAR.forEach((_,n)=>koppla(n));
+    // Tillbaka från en annan app: anslut på nytt direkt, för telefonen kan ha brutit i bakgrunden
+    let borta=0;document.addEventListener('visibilitychange',()=>{if(document.hidden)borta=Date.now();else if(borta&&Date.now()-borta>4000)linor.forEach(l=>l.stang())});
     setInterval(()=>{if(!linor.some(l=>l&&l.ok))hint('Ingen kontakt med de andras telefoner. Kontrollera internet.')},9000);
   }
   oppna();
@@ -2986,8 +3003,14 @@ function startaVard(){
       if(S.video&&S.video.id!==cur&&(p==='loading'||p==='countdown')){cur=S.video.id;logg('laddar '+cur);yt.loadVideoById({videoId:cur,startSeconds:S.video.start})}
       if(!S.video&&cur){cur='';yt.stopVideo()}
     }
-    scr.hidden=p==='playing'||p==='loading';
-    $('strip').innerHTML=(p==='loading'?`<b>${esc(S.message)||'Väntar på låten. Tiden börjar när den spelar.'}</b>`:'<h2 style="font-size:2.4rem">Vilket år?</h2>')+S.players.filter(x=>x.online).map(x=>`<div class="pl ${x.answered?'ok':''}"><span>${esc(x.avatar)}</span>${esc(x.name)}</div>`).join('')+'<div id="sec" class="big"></div>';
+    const dj=S.visa&&(p==='playing'||p==='loading');
+    scr.hidden=(p==='playing'||p==='loading')&&!dj;
+    $('strip').innerHTML=(p==='loading'?`<b>${esc(S.message)||(S.visa?'Gör er redo':'Väntar på låten. Tiden börjar när den spelar.')}</b>`:'<h2 style="font-size:2.4rem">Vilket år?</h2>')+S.players.filter(x=>x.online).map(x=>`<div class="pl ${x.answered?'ok':''}"><span>${esc(x.avatar)}</span>${esc(x.name)}</div>`).join('')+'<div id="sec" class="big"></div>';
+  scr.style.bottom=dj?$('strip').offsetHeight+'px':'0';
+  if(dj){scr.className='c';scr.innerHTML=`<p class="soft" style="font-size:1.8rem;margin:0">Låt ${S.round} av ${S.rounds}</p><h1 style="font-size:4.6rem">${esc(S.visa.title)}</h1><p style="font-size:2.4rem;margin:0">${esc(S.visa.artist)}</p>
+    ${p==='loading'?`<p class="soft" style="margin:0">Sätt på låten i er musikapp. Klockan startar när ni är redo.</p>${jag?`<div class="djk"><button class="go" id="tvspela">Låten spelar, starta klockan</button><button id="tvkop">Kopiera låtens namn</button><button id="tvskip">Hoppa över</button></div>`:''}`:''}`;
+    if($('tvspela')){const g=x=>E.call('control',{do:x},jag,true);$('tvspela').onclick=()=>g('spela');$('tvskip').onclick=()=>g('skip');$('tvkop').onclick=()=>kopiera(S.visa,$('tvkop'))}
+  }
   if(p==='lobby'){
     const u=location.href.split(/[?#]/)[0],full=u+'#'+code;scr.className='lob';
     scr.innerHTML=`<div class="qr">${qr(full)}</div><div><h1>Hitkväll</h1><p style="font-size:2rem;margin:1rem 0 0">Skanna koden med mobilen för att vara med.</p><p class="soft">Spelkod <b class="code">${esc(code)}</b></p><div class="who">${S.players.map(x=>`<div>${esc(x.avatar)} ${esc(x.name)}</div>`).join('')}</div>
