@@ -2602,7 +2602,7 @@ function Motor(onChange){
     E.players.forEach(p=>p.score=0);E.round=0;E.message='';next();return'';
   }
   function next(){if(E.round>=E.set.rounds||!draw()){E.cur=null;to('final',0);return}E.round++;reset();to('countdown',4000,loadSong)}
-  function loadSong(){to('loading',20000,()=>skip('Videon startade inte, vi tar en annan.'))}
+  function loadSong(){to('loading',30000,()=>skip('Videon startade inte, vi tar en annan.'))}
   function skip(why){E.message=why;if(!draw()){to('final',0);return}reset();loadSong()}
   function begin(){fel=0;E.message='';to('playing',E.set.clip*1000,reveal);
     E.players.filter(p=>p.bot).forEach(p=>bots.push(setTimeout(()=>{botGuess(p);change()},(.2+.6*Math.random())*E.total)))}
@@ -2625,7 +2625,7 @@ function Motor(onChange){
       players:E.players.map(p=>({id:p.id,name:p.name,avatar:p.avatar,level:p.level,score:p.score,bot:p.bot,online:online(p),answered:p.answered,host:p===h,
         ...(show||p.id===pid?{guess:p.guess}:{}),...(show?{points:p.points}:{})}))};
     if(show)s.song={artist:E.cur.artist,title:E.cur.title,year:E.cur.year};
-    if(!pid&&E.cur&&['loading','playing','reveal'].includes(E.phase))s.video={id:E.cur.id,start:E.cur.start};
+    if(!pid&&E.cur&&['countdown','loading','playing','reveal'].includes(E.phase))s.video={id:E.cur.id,start:E.cur.start};
     return s;
   };
   E.byKey=k=>k&&E.players.find(p=>p.key===k);
@@ -2635,8 +2635,8 @@ function Motor(onChange){
     if(!E.cur||E.cur.id!==id)return;
     // Många fel i rad beror på uppkopplingen, inte på låtarna: glöm dem och gå tillbaka
     const drop=why=>{if(++fel>=8){fel=0;bad={};store('hkBad',bad);E.cur=null;E.message='YouTube svarar inte. Kontrollera internet och försök igen.';to('lobby',0);return}bad[id]=Date.now();store('hkBad',bad);skip(why)};
-    if(what==='error'&&['loading','playing'].includes(E.phase))return drop('Den videon gick inte att spela, vi tar en annan.');
-    if(what==='playing'&&E.phase==='loading'){
+    if(what==='error'&&['countdown','loading','playing'].includes(E.phase))return drop('Den videon gick inte att spela, vi tar en annan.');
+    if(what==='playing'&&(E.phase==='loading'||E.phase==='countdown')){
       // Är det verkligen rätt låt? Jämför med videons egen titel
       const n=s=>String(s||'').toLowerCase().replace(/[^\p{L}\p{N}]/gu,''),t=n(title)+n(author);
       if(!E.cur.own&&n(title)&&!t.includes(n(E.cur.title))&&!t.includes(n(E.cur.artist.split(/ & | \(/)[0])))return drop('Fel video, vi tar en annan.');
@@ -2811,15 +2811,15 @@ function startaSpelare(){
   key=load(KEYNAME,'');
   if(LOKAL){const got=kanal(m=>parent.postMessage(m,'*'));addEventListener('message',e=>{if(e.source===parent)got(e.data)});key?post('hej',{}):joinView();return}
   // Ansluter direkt till värdens telefon. PeerJS används bara för att telefonerna ska hitta varandra.
-  let peer=null,conn=null,heard=0,busy=0;
+  let peer=null,conn=null,heard=0,busy=0,forsok=0;
   function ring(){
     if(Date.now()-busy<7000)return;busy=Date.now();
-    if(!S&&view!=='join')info('Ansluter …','Spel '+KOD);
+    if(!S&&view!=='join')info('Ansluter …',++forsok>2?'Det tar längre tid än vanligt. Kontrollera att den här mobilen är på samma wifi som värdens telefon.':'Spel '+KOD);
     try{peer&&peer.destroy()}catch(e){}
     peer=new Peer(window.PEER_OPTS||{});
     peer.on('open',()=>{conn=peer.connect(PRE+KOD,{reliable:true,serialization:'json'});
       const got=kanal(m=>{if(!conn.open)throw 0;conn.send(m)});
-      conn.on('open',()=>{heard=Date.now();if(key){view='';post('hej',{})}else if(view!=='join')joinView()});
+      conn.on('open',()=>{heard=Date.now();forsok=0;if(key){view='';post('hej',{})}else if(view!=='join')joinView()});
       conn.on('data',m=>{heard=Date.now();got(m)})});
     peer.on('error',e=>{if(e.type==='peer-unavailable'){S=null;info('Hittar inte spelet','Kontrollera att värdens telefon är igång och visar koden '+KOD+'. Vi försöker igen.','<button id="hem">Till startsidan</button>');$('hem').onclick=()=>{location.href=location.pathname}}});
   }
@@ -2885,26 +2885,20 @@ function startaVard(){
   function logg(t){if(!DEBUG)return;rader.push(t);hint(rader.slice(-9).join(' | '))}
   // Säg till motorn när rätt video verkligen spelar
   function spelar(){
-    if(!cur||E.phase!=='loading')return;let d={};try{d=yt.getVideoData()||{}}catch(x){}
+    if(!cur||!laddar())return;let d={};try{d=yt.getVideoData()||{}}catch(x){}
     if(d.video_id&&d.video_id!==cur)return;
     logg('spelar '+cur);try{yt.unloadModule('captions')}catch(x){}
     E.tv('playing',cur,d.title,d.author);
   }
   // Håll koll medan videon laddar: ibland uteblir spelarens egna signaler
-  let laddad=0,omtag=0;
-  setInterval(()=>{
-    if(warm||!ready||E.phase!=='loading'||!cur)return;
-    let st=-9;try{st=yt.getPlayerState()}catch(x){}
-    const t=(Date.now()-laddad)/1000;if(DEBUG)logg(cur.slice(0,4)+' läge '+st+' '+t.toFixed(0)+'s');
-    if(st===1)return spelar();
-    if(t>7&&!omtag){omtag=1;try{yt.loadVideoById({videoId:cur,startSeconds:0})}catch(x){}} // börja om från början av videon
-  },1000);
+  const laddar=()=>E.phase==='loading'||E.phase==='countdown';
+  setInterval(()=>{if(warm||!ready||!laddar()||!cur)return;let st=-9;try{st=yt.getPlayerState()}catch(x){}logg(cur.slice(0,4)+' läge '+st);if(st===1)spelar()},1000);
   const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';s.onerror=()=>hint('Får ingen kontakt med YouTube. Kontrollera internet och ladda om.');document.head.append(s);
   function qr(t){const q=qrcode(0,'M');q.addData(t);q.make();return q.createSvgTag({cellSize:8,margin:0,scalable:true})}
   function ritaTV(){
     if(warm)return;S=E.state('');due=performance.now()+S.left;const p=S.phase,scr=$('screen');
     if(ready){
-      if(S.video&&S.video.id!==cur&&p==='loading'){cur=S.video.id;laddad=Date.now();omtag=0;logg('laddar '+cur);yt.loadVideoById({videoId:cur,startSeconds:S.video.start})}
+      if(S.video&&S.video.id!==cur&&(p==='loading'||p==='countdown')){cur=S.video.id;logg('laddar '+cur);yt.loadVideoById({videoId:cur,startSeconds:S.video.start})}
       if(!S.video&&cur){cur='';yt.stopVideo()}
     }
     scr.hidden=p==='playing'||p==='loading';
