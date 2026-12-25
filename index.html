@@ -2577,7 +2577,7 @@ function Motor(onChange){
   const now=()=>Date.now(),rnd=()=>Math.random().toString(36).slice(2,12)+Math.random().toString(36).slice(2,8);
   const cut=(s,n)=>[...String(s||'').trim()].slice(0,n).join('');
   const E={players:[],set:{rounds:10,clip:30,packs:['alla']},phase:'lobby',round:0,cur:null,message:'',due:0,total:0};
-  let deck=[],timer=0,played=new Set(),bots=[],bad=load('hkBad',{}),own=load('hkOwn',[]);
+  let deck=[],timer=0,fel=0,played=new Set(),bots=[],bad=Object.fromEntries(Object.entries(load('hkBad',{})).filter(e=>Date.now()-e[1]<864e5)),own=load('hkOwn',[]);
   const songs=()=>LATAR.concat(own);
   const maxYear=()=>new Date().getFullYear();
   // Kom ihåg spelarna om sidan råkar laddas om
@@ -2607,7 +2607,7 @@ function Motor(onChange){
   function next(){if(E.round>=E.set.rounds||!draw()){E.cur=null;to('final',0);return}E.round++;reset();to('countdown',4000,loadSong)}
   function loadSong(){to('loading',20000,()=>skip('Videon startade inte, vi tar en annan.'))}
   function skip(why){E.message=why;if(!draw()){to('final',0);return}reset();loadSong()}
-  function begin(){E.message='';to('playing',E.set.clip*1000,reveal);
+  function begin(){fel=0;E.message='';to('playing',E.set.clip*1000,reveal);
     E.players.filter(p=>p.bot).forEach(p=>bots.push(setTimeout(()=>{botGuess(p);change()},(.2+.6*Math.random())*E.total)))}
   function botGuess(p){const g=(Math.random()+Math.random()+Math.random()-1.5)*14;p.guess=Math.min(maxYear(),E.cur.year+Math.round(g));p.answered=true;p.at=now()}
   // Exakt år 1000 p, minus 100 per år fel. Rätt årtionde 800 p, årtiondet bredvid 300 p. Upp till 200 p i snabbhetsbonus om man är nära.
@@ -2636,7 +2636,8 @@ function Motor(onChange){
   // Händelser från videospelaren
   E.tv=(what,id,title,author)=>{
     if(!E.cur||E.cur.id!==id)return;
-    const drop=why=>{bad[id]=1;store('hkBad',bad);skip(why)};
+    // Många fel i rad beror på uppkopplingen, inte på låtarna: glöm dem och gå tillbaka
+    const drop=why=>{if(++fel>=8){fel=0;bad={};store('hkBad',bad);E.cur=null;E.message='YouTube svarar inte. Kontrollera internet och försök igen.';to('lobby',0);return}bad[id]=Date.now();store('hkBad',bad);skip(why)};
     if(what==='error'&&['loading','playing'].includes(E.phase))return drop('Den videon gick inte att spela, vi tar en annan.');
     if(what==='playing'&&E.phase==='loading'){
       // Är det verkligen rätt låt? Jämför med videons egen titel
@@ -2734,7 +2735,7 @@ function draw(){
 function lobby(m,host,p){
   const rank=[...S.players].sort((a,b)=>b.score-a.score),st=S.settings;
   app.innerHTML=`<h1>${p==='final'?'Slutresultat':'Hej '+esc(m.name)+'!'}</h1>
-  <p class="soft">${host?'Du är värd och styr spelet härifrån.':'Värden startar spelet.'}</p>
+  <p class="soft">${S.message?esc(S.message):host?'Du är värd och styr spelet härifrån.':'Värden startar spelet.'}</p>
   <div>${(p==='final'?rank:S.players).map(q=>`<div class="row"><span style="font-size:26px">${esc(q.avatar)}</span><b>${esc(q.name)}${q.host?' <span class="soft">värd</span>':''}${q.online?'':' <span class="soft">borta</span>'}</b>${p==='final'?q.score+' p':q.bot?'':`<span class="soft">${q.level==='junior'?'årtionde':'årtal'}</span>`}${host&&q.id!==m.id?`<button data-k="${esc(q.id)}" aria-label="Ta bort ${esc(q.name)}">✕</button>`:''}</div>`).join('')}</div>
   ${host?`${S.players.filter(q=>q.bot).length<2?'<p><button id="bot">Lägg till en bot</button></p>':''}
   <label>Välj ett eller flera låtpaket</label><div class="packs">${S.packs.map(k=>`<button data-p="${k.id}" aria-pressed="${st.packs.includes(k.id)}" class="${st.packs.includes(k.id)?'on':''}" ${k.count?'':'disabled'}>${esc(k.name)}<small>${k.count}</small></button>`).join('')}</div>
@@ -2877,7 +2878,7 @@ function startaVard(){
   $('nog').onclick=klar;
   window.onYouTubeIframeAPIReady=()=>{
     yt=new YT.Player('yt',{width:'100%',height:'100%',videoId:'dQw4w9WgXcQ',playerVars:{controls:0,disablekb:1,rel:0,playsinline:1,iv_load_policy:3,origin:location.origin},events:{
-      onReady:()=>{ready=true;try{yt.playVideo()}catch(e){}ritaTV()},
+      onReady:()=>{ready=true;if(new URLSearchParams(location.search).has('tyst'))yt.mute();try{yt.playVideo()}catch(e){}ritaTV()},
       onStateChange:e=>{if(e.data!==1)return;if(warm){setTimeout(klar,2500);return}
         spelar()},
       // Vänta en kort stund innan nästa video laddas, annars kan spelaren hänga sig efter ett fel

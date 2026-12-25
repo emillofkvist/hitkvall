@@ -1,0 +1,16 @@
+<!DOCTYPE html><html lang="sv"><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width"><title>Kontroll av låtlistan</title>
+<style>body{font:14px system-ui;margin:12px}#p{display:flex;flex-wrap:wrap;gap:4px}pre{white-space:pre-wrap}</style>
+<h1>Kontroll av låtlistan</h1><p>Spelar en sekund av varje video utan ljud.</p><div id="s">Startar</div><div id="p"></div><pre id="o"></pre>
+<script>
+// Hämtar låtlistan ur spelet och provar varje video i sex tysta spelare samtidigt
+let q=[],n=0,tot=0;const ok=[],fel=[];
+const norm=s=>String(s||'').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+function vis(){s.textContent=(n===tot?'KLAR ':'')+n+' av '+tot;o.textContent='FEL\n'+fel.join('\n')+'\n\nAVVIKANDE TITEL\n'+ok.filter(x=>x.d).map(x=>x.t).join('\n')}
+function onYouTubeIframeAPIReady(){for(let i=0;i<6;i++){const d=document.createElement('div');d.id='y'+i;p.append(d);let c=null,t=0;
+  const done=(e)=>{if(!c)return;clearTimeout(t);const v=pl.getVideoData?.()||{};n++;
+    if(e)fel.push(c.id+' | '+c.artist+' | '+c.title+' | '+e);else ok.push({d:!norm(v.title).includes(norm(c.title)),t:c.id+' | '+c.artist+' - '+c.title+' | '+v.title+' | '+v.author});
+    c=null;vis();setTimeout(next,700)};
+  const next=()=>{c=q.shift();if(!c)return pl.stopVideo();pl.mute();pl.loadVideoById({videoId:c.id,startSeconds:c.start});t=setTimeout(()=>done('startade inte, läge '+pl.getPlayerState()),15000)};
+  const pl=new YT.Player(d.id,{width:220,height:200,playerVars:{autoplay:1,mute:1,controls:0,playsinline:1},events:{onReady:next,onStateChange:e=>{if(e.data===1&&c&&pl.getVideoData().video_id===c.id)done()},onError:e=>setTimeout(()=>done('fel '+e.data),200)}})}}
+fetch('./index.html').then(r=>r.text()).then(h=>{q=JSON.parse(h.match(/const LATAR=(\[[\s\S]*?\n\]);/)[1]);tot=q.length;const x=document.createElement('script');x.src='https://www.youtube.com/iframe_api';document.head.append(x)});
+</script></html>
