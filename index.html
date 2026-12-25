@@ -2605,7 +2605,7 @@ function Motor(onChange){
     E.players.forEach(p=>p.score=0);E.round=0;E.message='';next();return'';
   }
   function next(){if(E.round>=E.set.rounds||!draw()){E.cur=null;to('final',0);return}E.round++;reset();to('countdown',4000,loadSong)}
-  function loadSong(){to('loading',30000,()=>skip('Videon startade inte, vi tar en annan.'))}
+  function loadSong(){to('loading',20000,()=>skip('Videon startade inte, vi tar en annan.'))}
   function skip(why){E.message=why;if(!draw()){to('final',0);return}reset();loadSong()}
   function begin(){E.message='';to('playing',E.set.clip*1000,reveal);
     E.players.filter(p=>p.bot).forEach(p=>bots.push(setTimeout(()=>{botGuess(p);change()},(.2+.6*Math.random())*E.total)))}
@@ -2879,15 +2879,34 @@ function startaVard(){
     yt=new YT.Player('yt',{width:'100%',height:'100%',videoId:'dQw4w9WgXcQ',playerVars:{controls:0,disablekb:1,rel:0,playsinline:1,iv_load_policy:3,origin:location.origin},events:{
       onReady:()=>{ready=true;try{yt.playVideo()}catch(e){}ritaTV()},
       onStateChange:e=>{if(e.data!==1)return;if(warm){setTimeout(klar,2500);return}
-        if(cur&&E.phase==='loading'){let d={};try{d=yt.getVideoData()||{}}catch(x){}if(!d.video_id||d.video_id===cur)E.tv('playing',cur,d.title,d.author)}},
-      onError:()=>{if(warm)klar();else if(cur)E.tv('error',cur)}}});
+        spelar()},
+      // Vänta en kort stund innan nästa video laddas, annars kan spelaren hänga sig efter ett fel
+      onError:e=>{logg('fel '+e.data);if(warm)return klar();const id=cur;setTimeout(()=>{if(id&&id===cur)E.tv('error',id)},800)}}});
   };
+  const DEBUG=new URLSearchParams(location.search).has('debug'),rader=[];
+  function logg(t){if(!DEBUG)return;rader.push(t);hint(rader.slice(-9).join(' | '))}
+  // Säg till motorn när rätt video verkligen spelar
+  function spelar(){
+    if(!cur||E.phase!=='loading')return;let d={};try{d=yt.getVideoData()||{}}catch(x){}
+    if(d.video_id&&d.video_id!==cur)return;
+    logg('spelar '+cur);try{yt.unloadModule('captions')}catch(x){}
+    E.tv('playing',cur,d.title,d.author);
+  }
+  // Håll koll medan videon laddar: ibland uteblir spelarens egna signaler
+  let laddad=0,omtag=0;
+  setInterval(()=>{
+    if(warm||!ready||E.phase!=='loading'||!cur)return;
+    let st=-9;try{st=yt.getPlayerState()}catch(x){}
+    const t=(Date.now()-laddad)/1000;if(DEBUG)logg(cur.slice(0,4)+' läge '+st+' '+t.toFixed(0)+'s');
+    if(st===1)return spelar();
+    if(t>7&&!omtag){omtag=1;try{yt.loadVideoById({videoId:cur,startSeconds:0})}catch(x){}} // börja om från början av videon
+  },1000);
   const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';s.onerror=()=>hint('Får ingen kontakt med YouTube. Kontrollera internet och ladda om.');document.head.append(s);
   function qr(t){const q=qrcode(0,'M');q.addData(t);q.make();return q.createSvgTag({cellSize:8,margin:0,scalable:true})}
   function ritaTV(){
     if(warm)return;S=E.state('');due=performance.now()+S.left;const p=S.phase,scr=$('screen');
     if(ready){
-      if(S.video&&S.video.id!==cur&&p==='loading'){cur=S.video.id;yt.loadVideoById({videoId:cur,startSeconds:S.video.start})}
+      if(S.video&&S.video.id!==cur&&p==='loading'){cur=S.video.id;laddad=Date.now();omtag=0;logg('laddar '+cur);yt.loadVideoById({videoId:cur,startSeconds:S.video.start})}
       if(!S.video&&cur){cur='';yt.stopVideo()}
     }
     scr.hidden=p==='playing'||p==='loading';
